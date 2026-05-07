@@ -1,11 +1,92 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weather App</title>
+  <style>
+    body{margin:0;font-family:system-ui,sans-serif;background:#09101f;color:#eef;display:flex;justify-content:center;align-items:center;min-height:100vh}
+    .card{width:min(540px,calc(100vw-32px));padding:24px;border-radius:18px;background:rgba(10,16,35,.95);border:1px solid rgba(255,255,255,.08);box-shadow:0 20px 40px rgba(0,0,0,.25)}
+    h1{margin:0 0 18px;font-size:1.8rem}
+    .row{display:flex;gap:10px;flex-wrap:wrap}
+    input,button{font-size:1rem;padding:12px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.12);outline:none}
+    input{flex:1;background:rgba(255,255,255,.06);color:#eef}
+    button{background:#3e6cf0;color:#fff;border:none;cursor:pointer;min-width:110px}
+    .status{margin:18px 0 0;opacity:.85}
+    .weather p{margin:10px 0}
+  </style>
 </head>
 <body>
-    
+  <div class="card">
+    <h1>BBC Weather App</h1>
+    <div class="row">
+      <input id="city-input" placeholder="Enter city name" />
+      <button id="get-weather-btn">Search</button>
+    </div>
+    <p id="local-time" class="status">Enter a city or allow location.</p>
+    <div id="weather-result"></div>
+  </div>
+  <script>
+    const status = document.getElementById('weather-result');
+    const cityInput = document.getElementById('city-input');
+    const button = document.getElementById('get-weather-btn');
+    const clock = document.getElementById('local-time');
+
+    const show = msg => status.innerHTML = `<p>${msg}</p>`;
+    const render = data => {
+      const icons = { 0: '☀️', 1: '⛅', 2: '☁️', 3: '☁️', 45: '🌫️', 48: '🌫️', 51: '🌦️', 61: '🌧️', 71: '❄️', 80: '🌧️', 81: '⛈️', 82: '⛈️', 85: '❄️', 86: '❄️', 95: '⛈️' };
+      const icon = icons[data.code] || '🌥️';
+      status.innerHTML = `
+        <div style="font-size:3rem;margin:10px 0">${icon}</div>
+        <h2>${data.name}</h2>
+        <p><strong>${data.condition}</strong></p>
+        <p>Temp: ${data.temp}°C</p>
+        <p>Feels like: ${data.feels_like}°C</p>
+        <p>Humidity: ${data.humidity}%</p>
+        <p>Wind: ${data.wind} km/h</p>
+      `;
+      clock.textContent = `Local time: ${data.time}`;
+    };
+
+    const fetchWeather = async (lat, lon, city = '') => {
+      show('Loading weather...');
+      try {
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto`);
+        const data = await res.json();
+        const curr = data.current;
+        const conditions = { 0: 'Clear sky', 1: 'Cloudy', 2: 'Cloudy', 3: 'Overcast', 45: 'Foggy', 48: 'Foggy', 51: 'Drizzle', 61: 'Rain', 71: 'Snow', 80: 'Rain showers', 81: 'Rain showers', 82: 'Rain showers', 85: 'Snow showers', 86: 'Snow showers', 95: 'Thunderstorm' };
+        const time = new Date(curr.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        render({ name: city || 'Your Location', condition: conditions[curr.weather_code] || 'Unknown', temp: curr.temperature_2m, feels_like: curr.apparent_temperature, humidity: curr.relative_humidity_2m, wind: curr.wind_speed_10m, time, code: curr.weather_code });
+      } catch (err) {
+        console.error(err);
+        show('Unable to load weather.');
+      }
+    };
+
+    const searchCity = async city => {
+      if (!city) return show('Enter a city name');
+      show('Finding city...');
+      try {
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&format=json`);
+        const data = await res.json();
+        if (!data.results || !data.results[0]) return show('City not found');
+        const result = data.results[0];
+        fetchWeather(result.latitude, result.longitude, `${result.name}, ${result.country}`);
+      } catch (err) {
+        console.error(err);
+        show('Unable to search city.');
+      }
+    };
+
+    button.addEventListener('click', () => searchCity(cityInput.value.trim()));
+    cityInput.addEventListener('keydown', e => e.key === 'Enter' && searchCity(cityInput.value.trim()));
+
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        pos => fetchWeather(pos.coords.latitude, pos.coords.longitude),
+        () => {}
+      );
+    }
+  </script>
 </body>
 </html>
